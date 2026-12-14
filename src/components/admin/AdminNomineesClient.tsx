@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
   AtSign,
   CopyPlus,
   Edit3,
@@ -69,11 +72,21 @@ async function compressImageToDataUrl(file: File): Promise<string> {
   });
 }
 
+type SortOption =
+  | "default"
+  | "category-asc"
+  | "category-desc"
+  | "name-asc"
+  | "name-desc"
+  | "votes-desc"
+  | "votes-asc";
+
 export function AdminNomineesClient() {
   const [nominees, setNominees] = useState<NomineeItem[]>([]);
   const [categories, setCategories] = useState<CategoryOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterCat, setFilterCat] = useState("ALL");
+  const [sortBy, setSortBy] = useState<SortOption>("default");
   const [search, setSearch] = useState("");
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -119,7 +132,7 @@ export function AdminNomineesClient() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return nominees.filter((n) => {
+    const list = nominees.filter((n) => {
       if (filterCat !== "ALL" && n.categoryId !== filterCat) return false;
       if (!q) return true;
       return (
@@ -128,7 +141,65 @@ export function AdminNomineesClient() {
         (n.discordUsername ?? "").toLowerCase().includes(q)
       );
     });
-  }, [nominees, filterCat, search]);
+
+    if (sortBy === "default") return list;
+
+    const compareText = (a: string, b: string) =>
+      a.localeCompare(b, "vi", { sensitivity: "base" });
+
+    return [...list].sort((a, b) => {
+      switch (sortBy) {
+        case "category-asc": {
+          const catDiff = compareText(a.categoryName, b.categoryName);
+          if (catDiff !== 0) return catDiff;
+          if (a.displayOrder !== b.displayOrder) {
+            return a.displayOrder - b.displayOrder;
+          }
+          return compareText(a.name, b.name);
+        }
+        case "category-desc": {
+          const catDiff = compareText(b.categoryName, a.categoryName);
+          if (catDiff !== 0) return catDiff;
+          if (a.displayOrder !== b.displayOrder) {
+            return a.displayOrder - b.displayOrder;
+          }
+          return compareText(a.name, b.name);
+        }
+        case "name-asc": {
+          const nameDiff = compareText(a.name, b.name);
+          return nameDiff !== 0
+            ? nameDiff
+            : compareText(a.categoryName, b.categoryName);
+        }
+        case "name-desc": {
+          const nameDiff = compareText(b.name, a.name);
+          return nameDiff !== 0
+            ? nameDiff
+            : compareText(a.categoryName, b.categoryName);
+        }
+        case "votes-desc": {
+          const voteDiff = b.voteCount - a.voteCount;
+          return voteDiff !== 0 ? voteDiff : compareText(a.name, b.name);
+        }
+        case "votes-asc": {
+          const voteDiff = a.voteCount - b.voteCount;
+          return voteDiff !== 0 ? voteDiff : compareText(a.name, b.name);
+        }
+      }
+    });
+  }, [nominees, filterCat, search, sortBy]);
+
+  function toggleColumnSort(col: "name" | "category" | "votes") {
+    if (col === "name") {
+      setSortBy((prev) => (prev === "name-asc" ? "name-desc" : "name-asc"));
+    } else if (col === "category") {
+      setSortBy((prev) =>
+        prev === "category-asc" ? "category-desc" : "category-asc"
+      );
+    } else {
+      setSortBy((prev) => (prev === "votes-desc" ? "votes-asc" : "votes-desc"));
+    }
+  }
 
   const reusableOptions = useMemo<ReusableNomineeOption[]>(
     () =>
@@ -321,27 +392,49 @@ export function AdminNomineesClient() {
       </div>
 
       {/* Filters */}
-      <div className="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="sm:w-72">
-          <label htmlFor="nominees-filter-cat" className="sr-only">
-            Lọc theo hạng mục
-          </label>
-          <select
-            id="nominees-filter-cat"
-            value={filterCat}
-            onChange={(e) => setFilterCat(e.target.value)}
-            className="input-field"
-          >
-            <option value="ALL">Tất cả hạng mục ({nominees.length})</option>
-            {categories.map((cat) => (
-              <option key={cat.id} value={cat.id}>
-                {cat.name}
-              </option>
-            ))}
-          </select>
+      <div className="surface-card flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="sm:w-64">
+            <label htmlFor="nominees-filter-cat" className="sr-only">
+              Lọc theo hạng mục
+            </label>
+            <select
+              id="nominees-filter-cat"
+              value={filterCat}
+              onChange={(e) => setFilterCat(e.target.value)}
+              className="input-field"
+            >
+              <option value="ALL">Tất cả hạng mục ({nominees.length})</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={cat.id}>
+                  {cat.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="sm:w-56">
+            <label htmlFor="nominees-sort" className="sr-only">
+              Sắp xếp danh sách đề cử
+            </label>
+            <select
+              id="nominees-sort"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortOption)}
+              className="input-field"
+            >
+              <option value="default">Sắp xếp: Mặc định</option>
+              <option value="category-asc">Hạng mục (A → Z)</option>
+              <option value="category-desc">Hạng mục (Z → A)</option>
+              <option value="name-asc">Tên đề cử (A → Z)</option>
+              <option value="name-desc">Tên đề cử (Z → A)</option>
+              <option value="votes-desc">Số phiếu (Cao → Thấp)</option>
+              <option value="votes-asc">Số phiếu (Thấp → Cao)</option>
+            </select>
+          </div>
         </div>
 
-        <div className="relative w-full sm:w-72">
+        <div className="relative w-full lg:w-72">
           <label htmlFor="nominees-search" className="sr-only">
             Tìm tên hoặc @discord
           </label>
@@ -370,10 +463,61 @@ export function AdminNomineesClient() {
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-white/[0.09] bg-[#0e1217] text-xs font-medium text-[#6e7b88]">
-                  <th className="px-4 py-3.5">Đề cử</th>
-                  <th className="px-4 py-3.5">Hạng mục</th>
+                  <th className="px-4 py-3.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleColumnSort("name")}
+                      className={`inline-flex items-center gap-1.5 transition-colors hover:text-[#f8fafc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0ea5e9] ${
+                        sortBy.startsWith("name-") ? "text-[#38bdf8]" : ""
+                      }`}
+                    >
+                      <span>Đề cử</span>
+                      {sortBy === "name-asc" ? (
+                        <ArrowUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      ) : sortBy === "name-desc" ? (
+                        <ArrowDown className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      ) : (
+                        <ArrowUpDown className="h-3.5 w-3.5 opacity-60" strokeWidth={1.75} />
+                      )}
+                    </button>
+                  </th>
+                  <th className="px-4 py-3.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleColumnSort("category")}
+                      className={`inline-flex items-center gap-1.5 transition-colors hover:text-[#f8fafc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0ea5e9] ${
+                        sortBy.startsWith("category-") ? "text-[#38bdf8]" : ""
+                      }`}
+                    >
+                      <span>Hạng mục</span>
+                      {sortBy === "category-asc" ? (
+                        <ArrowUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      ) : sortBy === "category-desc" ? (
+                        <ArrowDown className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      ) : (
+                        <ArrowUpDown className="h-3.5 w-3.5 opacity-60" strokeWidth={1.75} />
+                      )}
+                    </button>
+                  </th>
                   <th className="px-4 py-3.5">Discord Username</th>
-                  <th className="px-4 py-3.5">Số phiếu</th>
+                  <th className="px-4 py-3.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleColumnSort("votes")}
+                      className={`inline-flex items-center gap-1.5 transition-colors hover:text-[#f8fafc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0ea5e9] ${
+                        sortBy.startsWith("votes-") ? "text-[#38bdf8]" : ""
+                      }`}
+                    >
+                      <span>Số phiếu</span>
+                      {sortBy === "votes-asc" ? (
+                        <ArrowUp className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      ) : sortBy === "votes-desc" ? (
+                        <ArrowDown className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      ) : (
+                        <ArrowUpDown className="h-3.5 w-3.5 opacity-60" strokeWidth={1.75} />
+                      )}
+                    </button>
+                  </th>
                   <th className="px-4 py-3.5 text-right">Thao tác</th>
                 </tr>
               </thead>
