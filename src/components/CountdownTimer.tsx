@@ -70,11 +70,11 @@ export function CountdownTimer({ targetMs, status }: CountdownTimerProps) {
         <Clock className="h-3.5 w-3.5 text-[#38bdf8]" strokeWidth={1.75} />
         {label}
       </div>
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="grid w-full max-w-[340px] grid-cols-4 gap-2 sm:flex sm:w-auto sm:max-w-none sm:items-center sm:gap-3">
         {items.map((item) => (
           <div
             key={item.unit}
-            className="flex min-w-[66px] flex-col items-center rounded-[6px] border border-white/[0.1] bg-[#0b0e11]/90 px-3 py-2.5 sm:min-w-[78px]"
+            className="flex min-w-0 flex-col items-center rounded-[6px] border border-white/[0.1] bg-[#0b0e11]/90 px-2 py-2 sm:min-w-[78px] sm:px-3 sm:py-2.5"
           >
             <span className="font-display text-2xl font-bold tabular-nums text-[#f8fafc] sm:text-3xl">
               {String(item.value).padStart(2, "0")}

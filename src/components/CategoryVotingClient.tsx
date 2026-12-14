@@ -119,13 +119,12 @@ export function CategoryVotingClient({
       {/* Category Header */}
       <div className="surface-panel overflow-hidden">
         {category.coverImage && (
-          <div className="relative aspect-[16/7] max-h-[340px] w-full overflow-hidden border-b border-white/[0.09] bg-[#0b0e11] sm:aspect-[21/8]">
+          <div className="w-full overflow-hidden border-b border-white/[0.09] bg-[#0b0e11]">
             <img
               src={category.coverImage}
               alt={`Banner ${category.name}`}
-              className="h-full w-full object-cover object-center"
+              className="mx-auto block max-h-[480px] w-full object-contain"
             />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#11161b]/90 to-transparent" />
           </div>
         )}
 

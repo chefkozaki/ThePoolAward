@@ -192,7 +192,7 @@ export function CategoriesHubClient({
                       <img
                         src={cat.coverImage}
                         alt={cat.name}
-                        className="h-full w-full object-cover"
+                        className="h-full w-full object-contain"
                       />
                     </div>
                   )}
