@@ -117,41 +117,54 @@ export function CategoryVotingClient({
   return (
     <div className="space-y-8 pb-24">
       {/* Category Header */}
-      <div className="surface-panel p-6 sm:p-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="rounded-[4px] border border-[#38bdf8]/35 bg-[#0ea5e9]/10 px-2.5 py-1 text-xs font-semibold tabular-nums text-[#38bdf8]">
-              Hạng mục {String(categoryIndex + 1).padStart(2, "0")} /{" "}
-              {String(totalCategories).padStart(2, "0")}
-            </span>
-            <span className="rounded-[4px] border border-white/[0.09] bg-[#182028] px-2.5 py-1 text-xs font-medium text-[#a1adb8]">
-              {category.groupName}
-            </span>
+      <div className="surface-panel overflow-hidden">
+        {category.coverImage && (
+          <div className="relative aspect-[16/7] max-h-[340px] w-full overflow-hidden border-b border-white/[0.09] bg-[#0b0e11] sm:aspect-[21/8]">
+            <img
+              src={category.coverImage}
+              alt={`Banner ${category.name}`}
+              className="h-full w-full object-cover object-center"
+            />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#11161b]/90 to-transparent" />
+          </div>
+        )}
+
+        <div className="p-6 sm:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span className="rounded-[4px] border border-[#38bdf8]/35 bg-[#0ea5e9]/10 px-2.5 py-1 text-xs font-semibold tabular-nums text-[#38bdf8]">
+                Hạng mục {String(categoryIndex + 1).padStart(2, "0")} /{" "}
+                {String(totalCategories).padStart(2, "0")}
+              </span>
+              <span className="rounded-[4px] border border-white/[0.09] bg-[#182028] px-2.5 py-1 text-xs font-medium text-[#a1adb8]">
+                {category.groupName}
+              </span>
+            </div>
+
+            <Link href="/vote" className="btn-secondary py-1.5 text-xs">
+              <LayoutGrid className="h-3.5 w-3.5 text-[#a1adb8]" strokeWidth={1.75} />
+              Tất cả hạng mục
+            </Link>
           </div>
 
-          <Link href="/vote" className="btn-secondary py-1.5 text-xs">
-            <LayoutGrid className="h-3.5 w-3.5 text-[#a1adb8]" strokeWidth={1.75} />
-            Tất cả hạng mục
-          </Link>
+          <h1 className="font-display mt-4 text-2xl font-bold tracking-tight text-[#f8fafc] sm:text-3xl">
+            {category.name}
+          </h1>
+          {category.description && (
+            <p className="mt-2.5 max-w-prose text-sm leading-relaxed text-[#a1adb8] sm:text-base">
+              {category.description}
+            </p>
+          )}
+
+          {!isCategoryOpen && (
+            <div className="mt-4 inline-flex items-center gap-2 rounded-[4px] border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-200">
+              <Lock className="h-3.5 w-3.5 text-amber-400" strokeWidth={1.75} />
+              {votingStatus === "UPCOMING"
+                ? "Cổng bình chọn chưa mở."
+                : "Cổng bình chọn cho hạng mục này đã đóng."}
+            </div>
+          )}
         </div>
-
-        <h1 className="font-display mt-4 text-2xl font-bold tracking-tight text-[#f8fafc] sm:text-3xl">
-          {category.name}
-        </h1>
-        {category.description && (
-          <p className="mt-2.5 max-w-prose text-sm leading-relaxed text-[#a1adb8] sm:text-base">
-            {category.description}
-          </p>
-        )}
-
-        {!isCategoryOpen && (
-          <div className="mt-4 inline-flex items-center gap-2 rounded-[4px] border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs font-medium text-amber-200">
-            <Lock className="h-3.5 w-3.5 text-amber-400" strokeWidth={1.75} />
-            {votingStatus === "UPCOMING"
-              ? "Cổng bình chọn chưa mở."
-              : "Cổng bình chọn cho hạng mục này đã đóng."}
-          </div>
-        )}
       </div>
 
       {/* Feedback Banner */}
