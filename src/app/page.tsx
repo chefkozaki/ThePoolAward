@@ -118,7 +118,7 @@ export default async function HomePage() {
                   </div>
 
                   {/* Stage Lower-Third Telemetry Bar */}
-                  <div className="relative z-10 grid grid-cols-3 rounded-[4px] border border-white/[0.09] bg-[#0b0e11]/85 px-3 py-2.5 text-center backdrop-blur-sm">
+                  <div className="relative z-10 grid grid-cols-2 rounded-[4px] border border-white/[0.09] bg-[#0b0e11]/85 px-3 py-2.5 text-center backdrop-blur-sm">
                     <div className="px-1.5">
                       <p className="font-display text-lg font-bold tabular-nums text-[#f8fafc] sm:text-xl">
                         {categories.length}
@@ -127,20 +127,12 @@ export default async function HomePage() {
                         Hạng mục
                       </p>
                     </div>
-                    <div className="border-x border-white/[0.09] px-1.5">
+                    <div className="border-l border-white/[0.09] px-1.5">
                       <p className="font-display text-lg font-bold tabular-nums text-[#38bdf8] sm:text-xl">
                         {totalNominees}
                       </p>
                       <p className="text-[11px] font-medium text-[#6e7b88]">
                         Đề cử
-                      </p>
-                    </div>
-                    <div className="px-1.5">
-                      <p className="text-xs font-semibold leading-7 text-[#f8fafc] sm:text-base">
-                        Discord OAuth
-                      </p>
-                      <p className="text-[11px] font-medium text-[#6e7b88]">
-                        Xác thực
                       </p>
                     </div>
                   </div>
