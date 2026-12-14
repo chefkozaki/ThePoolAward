@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AtSign,
+  CopyPlus,
   Edit3,
   Loader2,
   Plus,
@@ -12,6 +13,11 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import {
+  NomineeReusePicker,
+  getNomineeIdentityKey,
+  type ReusableNomineeOption,
+} from "@/components/NomineeReusePicker";
 import { normalizeDiscordUsername } from "@/lib/discord";
 
 interface CategoryOption {
@@ -72,6 +78,11 @@ export function AdminNomineesClient() {
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<NomineeItem | null>(null);
+  const [reusedFrom, setReusedFrom] = useState<{
+    id: string;
+    name: string;
+    categoryName: string;
+  } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -119,24 +130,95 @@ export function AdminNomineesClient() {
     });
   }, [nominees, filterCat, search]);
 
-  function openCreate() {
-    setEditing(null);
-    setCategoryId(
-      filterCat !== "ALL" ? filterCat : (categories[0]?.id ?? "")
+  const reusableOptions = useMemo<ReusableNomineeOption[]>(
+    () =>
+      nominees.map((n) => ({
+        id: n.id,
+        categoryId: n.categoryId,
+        categoryName: n.categoryName,
+        name: n.name,
+        subtitle: n.subtitle,
+        description: n.description,
+        discordUsername: n.discordUsername,
+        imageUrl: n.imageUrl,
+        externalUrl: n.externalUrl,
+      })),
+    [nominees]
+  );
+
+  const duplicateInSelectedCategory = useMemo(() => {
+    if (editing || !name.trim() || !categoryId) return false;
+    const targetKey = getNomineeIdentityKey(name, discordUsername);
+    return nominees.some(
+      (n) =>
+        n.categoryId === categoryId &&
+        getNomineeIdentityKey(n.name, n.discordUsername) === targetKey
     );
+  }, [editing, name, discordUsername, categoryId, nominees]);
+
+  function getNextDisplayOrder(targetCatId: string): number {
+    const orders = nominees
+      .filter((n) => n.categoryId === targetCatId)
+      .map((n) => n.displayOrder);
+    if (orders.length === 0) return 1;
+    return Math.max(...orders) + 1;
+  }
+
+  function openCreate() {
+    const initialCatId =
+      filterCat !== "ALL" ? filterCat : (categories[0]?.id ?? "");
+    setEditing(null);
+    setReusedFrom(null);
+    setCategoryId(initialCatId);
     setName("");
     setSubtitle("");
     setDescription("");
     setDiscordUsername("");
     setImageUrl("");
     setExternalUrl("");
-    setDisplayOrder(1);
+    setDisplayOrder(getNextDisplayOrder(initialCatId));
+    setError(null);
+    setModalOpen(true);
+  }
+
+  function openDuplicate(item: NomineeItem) {
+    const itemKey = getNomineeIdentityKey(item.name, item.discordUsername);
+    const availableCat =
+      categories.find(
+        (c) =>
+          c.id !== item.categoryId &&
+          !nominees.some(
+            (n) =>
+              n.categoryId === c.id &&
+              getNomineeIdentityKey(n.name, n.discordUsername) === itemKey
+          )
+      ) ??
+      categories.find((c) => c.id !== item.categoryId) ??
+      categories[0];
+
+    const targetCatId = availableCat?.id ?? item.categoryId;
+
+    setEditing(null);
+    setReusedFrom({
+      id: item.id,
+      name: item.name,
+      categoryName: item.categoryName,
+    });
+    setCategoryId(targetCatId);
+    setName(item.name);
+    setSubtitle(item.subtitle);
+    setDescription(item.description);
+    setDiscordUsername(item.discordUsername ?? "");
+    setImageUrl(item.imageUrl ?? "");
+    setExternalUrl(item.externalUrl ?? "");
+    setDisplayOrder(getNextDisplayOrder(targetCatId));
     setError(null);
     setModalOpen(true);
   }
 
   function openEdit(item: NomineeItem) {
     setEditing(item);
+    setReusedFrom(null);
     setCategoryId(item.categoryId);
     setName(item.name);
     setSubtitle(item.subtitle);
@@ -194,6 +276,7 @@ export function AdminNomineesClient() {
       }
 
       setModalOpen(false);
+      setReusedFrom(null);
       await loadData();
     } catch {
       setError("Lỗi kết nối khi lưu đề cử.");
@@ -350,6 +433,17 @@ export function AdminNomineesClient() {
                       </td>
                       <td className="px-4 py-3.5 text-right">
                         <div className="inline-flex items-center gap-1.5">
+                          {categories.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => openDuplicate(nom)}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-[4px] border border-white/[0.09] text-[#a1adb8] transition-colors duration-150 hover:border-[#0ea5e9]/40 hover:text-[#38bdf8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0ea5e9] active:scale-[0.97]"
+                              title="Thêm sang hạng mục khác"
+                              aria-label={`Thêm đề cử ${nom.name} sang hạng mục khác`}
+                            >
+                              <CopyPlus className="h-4 w-4" strokeWidth={1.75} />
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => openEdit(nom)}
@@ -426,7 +520,13 @@ export function AdminNomineesClient() {
                   id="nom-modal-cat"
                   required
                   value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
+                  onChange={(e) => {
+                    const nextCatId = e.target.value;
+                    setCategoryId(nextCatId);
+                    if (!editing) {
+                      setDisplayOrder(getNextDisplayOrder(nextCatId));
+                    }
+                  }}
                   className="input-field mt-1.5"
                 >
                   {categories.map((c) => (
@@ -435,7 +535,42 @@ export function AdminNomineesClient() {
                     </option>
                   ))}
                 </select>
+                {duplicateInSelectedCategory && (
+                  <p className="mt-1.5 text-xs font-medium text-amber-300">
+                    Đề cử cùng tên hoặc @discord đã có trong hạng mục đang chọn.
+                  </p>
+                )}
               </div>
+
+              {!editing && (
+                <NomineeReusePicker
+                  options={reusableOptions}
+                  currentCategoryId={categoryId}
+                  selectedSource={reusedFrom}
+                  onSelect={(opt) => {
+                    setName(opt.name);
+                    setSubtitle(opt.subtitle);
+                    setDescription(opt.description ?? "");
+                    setDiscordUsername(opt.discordUsername ?? "");
+                    setImageUrl(opt.imageUrl ?? "");
+                    setExternalUrl(opt.externalUrl ?? "");
+                    setReusedFrom({
+                      id: opt.id,
+                      name: opt.name,
+                      categoryName: opt.categoryName,
+                    });
+                  }}
+                  onClear={() => {
+                    setName("");
+                    setSubtitle("");
+                    setDescription("");
+                    setDiscordUsername("");
+                    setImageUrl("");
+                    setExternalUrl("");
+                    setReusedFrom(null);
+                  }}
+                />
+              )}
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
@@ -545,6 +680,28 @@ export function AdminNomineesClient() {
                     />
                   </label>
                 </div>
+                {imageUrl.trim() && (
+                  <div className="mt-2 flex items-center justify-between gap-3 rounded-[4px] border border-white/[0.09] bg-[#0e1217] px-3 py-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <img
+                        src={imageUrl}
+                        alt={name || "Ảnh xem trước"}
+                        className="h-10 w-10 shrink-0 rounded-[4px] object-cover ring-1 ring-white/[0.1]"
+                      />
+                      <span className="truncate text-xs text-[#a1adb8]">
+                        Ảnh xem trước
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setImageUrl("")}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-white/[0.09] px-2 py-1 text-xs text-[#a1adb8] hover:border-white/[0.2] hover:text-[#f8fafc]"
+                    >
+                      <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      Xóa ảnh
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">

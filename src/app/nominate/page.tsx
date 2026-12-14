@@ -7,6 +7,7 @@ import {
   NominateClient,
   type MyNominationItem,
 } from "@/components/NominateClient";
+import type { ReusableNomineeOption } from "@/components/NomineeReusePicker";
 import { db } from "@/db";
 import { ensureSchema } from "@/db/ensure-schema";
 import { categories, communityNominations, nominees } from "@/db/schema";
@@ -73,6 +74,20 @@ export default async function NominatePage() {
     Boolean(settings.nominationsOpen) &&
     (!settings.nominationsEndAt || Date.now() <= settings.nominationsEndAt);
 
+  const existingNominees: ReusableNomineeOption[] = publicCategories.flatMap(
+    (cat) =>
+      cat.nominees.map((nom) => ({
+        id: nom.id,
+        categoryId: cat.id,
+        categoryName: cat.name,
+        name: nom.name,
+        subtitle: nom.subtitle,
+        discordUsername: nom.discordUsername,
+        imageUrl: nom.imageUrl,
+        externalUrl: nom.externalUrl,
+      }))
+  );
+
   return (
     <div className="flex min-h-screen flex-col">
       <Navbar />
@@ -108,6 +123,7 @@ export default async function NominatePage() {
               slug: c.slug,
               groupName: c.groupName,
             }))}
+            existingNominees={existingNominees}
             initialNominations={myNominations}
             isAuthenticated={Boolean(session?.user)}
             isNominationsOpen={isNominationsOpen}

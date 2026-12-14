@@ -1,19 +1,26 @@
 ﻿"use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   AtSign,
   CheckCircle2,
   Clock,
+  CopyPlus,
   GitMerge,
   Loader2,
   LogIn,
   Send,
   Sparkles,
+  X,
   XCircle,
 } from "lucide-react";
+import {
+  NomineeReusePicker,
+  getNomineeIdentityKey,
+  type ReusableNomineeOption,
+} from "@/components/NomineeReusePicker";
 import { normalizeDiscordUsername } from "@/lib/discord";
 import { formatDateTime } from "@/lib/utils";
 
@@ -43,6 +50,7 @@ export interface MyNominationItem {
 
 interface NominateClientProps {
   categories: NominateCategoryOption[];
+  existingNominees: ReusableNomineeOption[];
   initialNominations: MyNominationItem[];
   isAuthenticated: boolean;
   isNominationsOpen: boolean;
@@ -51,11 +59,13 @@ interface NominateClientProps {
 
 export function NominateClient({
   categories,
+  existingNominees,
   initialNominations,
   isAuthenticated,
   isNominationsOpen,
   nominationsEndAt,
 }: NominateClientProps) {
+  const formRef = useRef<HTMLFormElement>(null);
   const [nominations, setNominations] =
     useState<MyNominationItem[]>(initialNominations);
   const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
@@ -65,6 +75,11 @@ export function NominateClient({
   const [reason, setReason] = useState("");
   const [imageUrl, setImageUrl] = useState("");
   const [externalUrl, setExternalUrl] = useState("");
+  const [reusedFrom, setReusedFrom] = useState<{
+    id: string;
+    name: string;
+    categoryName: string;
+  } | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -73,6 +88,96 @@ export function NominateClient({
   } | null>(null);
 
   const normalizedDiscord = normalizeDiscordUsername(discordUsername);
+
+  const reusableOptions = useMemo<ReusableNomineeOption[]>(() => {
+    const myNonRejected: ReusableNomineeOption[] = nominations
+      .filter((n) => n.status !== "REJECTED")
+      .map((n) => ({
+        id: n.id,
+        categoryId: n.categoryId,
+        categoryName: n.categoryName,
+        name: n.nomineeName,
+        subtitle: n.subtitle,
+        discordUsername: n.discordUsername,
+        imageUrl: n.imageUrl,
+        externalUrl: n.externalUrl,
+        sourceLabel: "Đề cử bạn đã gửi",
+      }));
+
+    return [...existingNominees, ...myNonRejected];
+  }, [existingNominees, nominations]);
+
+  const existsInCurrentCategory = useMemo(() => {
+    if (!nomineeName.trim() || !categoryId) return false;
+    const key = getNomineeIdentityKey(nomineeName, discordUsername);
+    return reusableOptions.some(
+      (opt) =>
+        opt.categoryId === categoryId &&
+        getNomineeIdentityKey(opt.name, opt.discordUsername) === key
+    );
+  }, [nomineeName, discordUsername, categoryId, reusableOptions]);
+
+  function applyReusableNominee(opt: ReusableNomineeOption) {
+    setNomineeName(opt.name);
+    setSubtitle(opt.subtitle);
+    setDiscordUsername(opt.discordUsername ?? "");
+    setImageUrl(
+      opt.imageUrl && opt.imageUrl.length <= 500000 ? opt.imageUrl : ""
+    );
+    setExternalUrl(
+      opt.externalUrl && /^https?:\/\//i.test(opt.externalUrl)
+        ? opt.externalUrl
+        : ""
+    );
+    setReusedFrom({
+      id: opt.id,
+      name: opt.name,
+      categoryName: opt.categoryName,
+    });
+  }
+
+  function clearReusedNominee() {
+    setNomineeName("");
+    setSubtitle("");
+    setDiscordUsername("");
+    setImageUrl("");
+    setExternalUrl("");
+    setReusedFrom(null);
+  }
+
+  function handleReuseFromMyNomination(item: MyNominationItem) {
+    const itemKey = getNomineeIdentityKey(item.nomineeName, item.discordUsername);
+    const targetCategory =
+      categories.find(
+        (c) =>
+          c.id !== item.categoryId &&
+          !reusableOptions.some(
+            (opt) =>
+              opt.categoryId === c.id &&
+              getNomineeIdentityKey(opt.name, opt.discordUsername) === itemKey
+          )
+      ) ??
+      categories.find((c) => c.id !== item.categoryId) ??
+      categories[0];
+
+    if (targetCategory) {
+      setCategoryId(targetCategory.id);
+    }
+
+    applyReusableNominee({
+      id: item.id,
+      categoryId: item.categoryId,
+      categoryName: item.categoryName,
+      name: item.nomineeName,
+      subtitle: item.subtitle,
+      discordUsername: item.discordUsername,
+      imageUrl: item.imageUrl,
+      externalUrl: item.externalUrl,
+      sourceLabel: "Đề cử bạn đã gửi",
+    });
+    setFeedback(null);
+    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   async function refreshMyNominations() {
     const res = await fetch("/api/nominations");
@@ -121,6 +226,7 @@ export function NominateClient({
       setReason("");
       setImageUrl("");
       setExternalUrl("");
+      setReusedFrom(null);
       await refreshMyNominations();
     } catch {
       setFeedback({
@@ -196,6 +302,7 @@ export function NominateClient({
           {/* Form */}
           <div className="lg:col-span-3">
             <form
+              ref={formRef}
               onSubmit={handleSubmit}
               className="surface-panel space-y-5 p-6 sm:p-7"
             >
@@ -250,7 +357,24 @@ export function NominateClient({
                     </option>
                   ))}
                 </select>
+                {existsInCurrentCategory && (
+                  <p className="mt-1.5 text-xs font-medium text-amber-300">
+                    Đề cử này đã xuất hiện ở hạng mục đang chọn (bạn vẫn có
+                    thể gửi thêm lý do nếu muốn ủng hộ).
+                  </p>
+                )}
               </div>
+
+              <NomineeReusePicker
+                options={reusableOptions}
+                currentCategoryId={categoryId}
+                selectedSource={reusedFrom}
+                onSelect={applyReusableNominee}
+                onClear={clearReusedNominee}
+                disabled={!isNominationsOpen || categories.length === 0}
+                title="Chọn lại đề cử từ hạng mục khác (đỡ nhập lại)"
+                selectedHint="Thông tin đã được điền sẵn — bạn chỉ cần nhập lý do phù hợp cho hạng mục này."
+              />
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div>
@@ -342,15 +466,39 @@ export function NominateClient({
                   >
                     Link ảnh minh họa (tùy chọn)
                   </label>
-                  <input
-                    id="nom-image"
-                    type="url"
-                    disabled={!isNominationsOpen}
-                    value={imageUrl}
-                    onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="https://..."
-                    className="input-field mt-1.5"
-                  />
+                  {imageUrl.startsWith("data:image/") ? (
+                    <div className="mt-1.5 flex items-center justify-between gap-2 rounded-[4px] border border-white/[0.09] bg-[#0e1217] px-3 py-2">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <img
+                          src={imageUrl}
+                          alt={nomineeName || "Ảnh đề cử"}
+                          className="h-9 w-9 shrink-0 rounded-[4px] object-cover ring-1 ring-white/[0.1]"
+                        />
+                        <span className="truncate text-xs text-[#a1adb8]">
+                          Đang dùng ảnh từ đề cử đã chọn
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!isNominationsOpen}
+                        onClick={() => setImageUrl("")}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-[4px] border border-white/[0.09] px-2 py-1 text-xs text-[#a1adb8] hover:border-white/[0.2] hover:text-[#f8fafc] disabled:opacity-50"
+                      >
+                        <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        Xóa ảnh
+                      </button>
+                    </div>
+                  ) : (
+                    <input
+                      id="nom-image"
+                      type="url"
+                      disabled={!isNominationsOpen}
+                      value={imageUrl}
+                      onChange={(e) => setImageUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="input-field mt-1.5"
+                    />
+                  )}
                 </div>
                 <div>
                   <label
@@ -465,6 +613,19 @@ export function NominateClient({
                       <p className="mt-1 text-[11px] text-[#6e7b88]">
                         Ghi chú BTC: {item.adminNote}
                       </p>
+                    )}
+
+                    {isNominationsOpen && categories.length > 1 && (
+                      <div className="mt-3 border-t border-white/[0.07] pt-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handleReuseFromMyNomination(item)}
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#38bdf8] transition-colors hover:text-[#7dd3fc] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0ea5e9]"
+                        >
+                          <CopyPlus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          Đề cử ở hạng mục khác
+                        </button>
+                      </div>
                     )}
                   </div>
                 ))}
