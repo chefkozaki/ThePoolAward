@@ -6,10 +6,12 @@ import {
   ArrowUp,
   ArrowUpDown,
   AtSign,
+  CheckCircle2,
   CopyPlus,
   Edit3,
   Loader2,
   Plus,
+  RefreshCw,
   Search,
   ShieldCheck,
   Trash2,
@@ -22,6 +24,7 @@ import {
   type ReusableNomineeOption,
 } from "@/components/NomineeReusePicker";
 import { normalizeDiscordUsername } from "@/lib/discord";
+import { findSyncedNomineeMatches } from "@/lib/nominee-sync";
 
 interface CategoryOption {
   id: string;
@@ -98,6 +101,7 @@ export function AdminNomineesClient() {
   } | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const [categoryId, setCategoryId] = useState("");
   const [name, setName] = useState("");
@@ -107,6 +111,7 @@ export function AdminNomineesClient() {
   const [imageUrl, setImageUrl] = useState("");
   const [externalUrl, setExternalUrl] = useState("");
   const [displayOrder, setDisplayOrder] = useState(1);
+  const [syncSameDiscord, setSyncSameDiscord] = useState(true);
 
   async function loadData() {
     setLoading(true);
@@ -298,6 +303,7 @@ export function AdminNomineesClient() {
     setImageUrl(item.imageUrl ?? "");
     setExternalUrl(item.externalUrl ?? "");
     setDisplayOrder(item.displayOrder);
+    setSyncSameDiscord(true);
     setError(null);
     setModalOpen(true);
   }
@@ -317,6 +323,7 @@ export function AdminNomineesClient() {
     e.preventDefault();
     setSaving(true);
     setError(null);
+    setToast(null);
 
     try {
       const payload = {
@@ -328,6 +335,7 @@ export function AdminNomineesClient() {
         imageUrl: imageUrl.trim() || null,
         externalUrl: externalUrl.trim() || null,
         displayOrder: Number(displayOrder),
+        ...(editing ? { syncSameDiscord } : {}),
       };
 
       const res = await fetch(
@@ -344,6 +352,20 @@ export function AdminNomineesClient() {
         setError(json.error || "Lưu đề cử thất bại.");
         setSaving(false);
         return;
+      }
+
+      const syncedCount =
+        typeof json.syncedCount === "number" ? json.syncedCount : 0;
+      if (editing && syncedCount > 0) {
+        setToast(
+          `Đã cập nhật "${name.trim()}" và đồng bộ thông tin hồ sơ sang ${syncedCount} đề cử khác${
+            normalizedPreview ? ` (@${normalizedPreview})` : ""
+          }.`
+        );
+      } else if (editing) {
+        setToast(`Đã cập nhật đề cử "${name.trim()}".`);
+      } else {
+        setToast(`Đã thêm đề cử "${name.trim()}".`);
       }
 
       setModalOpen(false);
@@ -367,6 +389,26 @@ export function AdminNomineesClient() {
   }
 
   const normalizedPreview = normalizeDiscordUsername(discordUsername);
+  const prevNormalizedDiscord = editing
+    ? normalizeDiscordUsername(editing.discordUsername)
+    : null;
+  const syncedMatches = useMemo(
+    () =>
+      editing
+        ? findSyncedNomineeMatches(
+            nominees,
+            editing.id,
+            editing.discordUsername,
+            discordUsername
+          )
+        : [],
+    [editing, nominees, discordUsername]
+  );
+  const isDiscordRenamed = Boolean(
+    prevNormalizedDiscord &&
+      normalizedPreview &&
+      prevNormalizedDiscord !== normalizedPreview
+  );
 
   return (
     <div className="space-y-6">
@@ -390,6 +432,30 @@ export function AdminNomineesClient() {
           Thêm đề cử mới
         </button>
       </div>
+
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center justify-between gap-3 rounded-[6px] border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs font-medium text-emerald-100"
+        >
+          <div className="flex items-center gap-2">
+            <CheckCircle2
+              className="h-4 w-4 shrink-0 text-emerald-400"
+              strokeWidth={1.75}
+            />
+            <span>{toast}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            aria-label="Đóng thông báo"
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-emerald-200/80 hover:bg-emerald-500/20 hover:text-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-400"
+          >
+            <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+          </button>
+        </div>
+      )}
 
       {/* Filters */}
       <div className="surface-card flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
@@ -779,6 +845,80 @@ export function AdminNomineesClient() {
                   )}
                 </p>
               </div>
+
+              {editing && syncedMatches.length > 0 && (
+                <div className="rounded-[6px] border border-[#0ea5e9]/30 bg-[#0ea5e9]/10 p-3.5">
+                  <label className="flex cursor-pointer items-start gap-2.5 text-xs font-medium text-[#f8fafc]">
+                    <input
+                      type="checkbox"
+                      checked={syncSameDiscord}
+                      onChange={(e) => setSyncSameDiscord(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 shrink-0 accent-[#0ea5e9]"
+                    />
+                    <span className="flex items-center gap-1.5 leading-snug">
+                      <RefreshCw
+                        className="h-3.5 w-3.5 shrink-0 text-[#38bdf8]"
+                        strokeWidth={1.75}
+                      />
+                      <span>
+                        Đồng bộ thông tin hồ sơ sang {syncedMatches.length} đề cử
+                        khác cùng Discord username
+                      </span>
+                    </span>
+                  </label>
+                  <p className="mt-1.5 pl-6 text-[11px] leading-relaxed text-[#a1adb8]">
+                    Sẽ đồng bộ:{" "}
+                    <span className="text-[#f8fafc]">
+                      Tên đề cử, Phụ đề/Vai trò, Ảnh đại diện, Link tham khảo
+                    </span>
+                    {isDiscordRenamed && normalizedPreview && (
+                      <span>
+                        {" "}
+                        và cập nhật Discord Username sang{" "}
+                        <span className="font-medium text-[#38bdf8]">
+                          @{normalizedPreview}
+                        </span>
+                      </span>
+                    )}
+                    . Mô tả chi tiết và Thứ tự hiển thị của từng hạng mục sẽ
+                    được giữ nguyên.
+                  </p>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5 pl-6">
+                    {syncedMatches.slice(0, 6).map((m) => {
+                      const matchNorm = normalizeDiscordUsername(
+                        m.discordUsername
+                      );
+                      const showCurrentHandle = Boolean(
+                        matchNorm && matchNorm !== normalizedPreview
+                      );
+                      return (
+                        <span
+                          key={m.id}
+                          className="rounded-[4px] border border-[#0ea5e9]/25 bg-[#0e1217] px-2 py-0.5 text-[11px] font-medium text-[#a1adb8]"
+                        >
+                          {m.categoryName}
+                          {showCurrentHandle ? ` (@${matchNorm})` : ""}
+                        </span>
+                      );
+                    })}
+                    {syncedMatches.length > 6 && (
+                      <span className="rounded-[4px] border border-white/[0.09] bg-[#0e1217] px-2 py-0.5 text-[11px] font-medium text-[#6e7b88]">
+                        +{syncedMatches.length - 6} đề cử khác
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {editing &&
+                syncedMatches.length === 0 &&
+                prevNormalizedDiscord &&
+                !normalizedPreview && (
+                  <p className="rounded-[6px] border border-white/[0.09] bg-[#0e1217] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#a1adb8]">
+                    Xóa Discord Username chỉ áp dụng cho đề cử này và không ảnh
+                    hưởng tới các đề cử khác.
+                  </p>
+                )}
 
               <div>
                 <label

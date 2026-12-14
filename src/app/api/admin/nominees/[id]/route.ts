@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { ensureSchema } from "@/db/ensure-schema";
 import { categories, nominees } from "@/db/schema";
 import { requireAdminSession } from "@/lib/awards";
 import { normalizeDiscordUsername } from "@/lib/discord";
+import {
+  buildNomineeProfileSyncPayload,
+  findSyncedNomineeMatches,
+} from "@/lib/nominee-sync";
 
 const updateNomineeSchema = z.object({
   categoryId: z.string().min(1).optional(),
@@ -16,6 +20,7 @@ const updateNomineeSchema = z.object({
   discordUsername: z.string().trim().max(64).nullable().optional(),
   externalUrl: z.string().trim().max(500).nullable().optional(),
   displayOrder: z.coerce.number().int().min(0).optional(),
+  syncSameDiscord: z.boolean().optional().default(true),
 });
 
 export async function PATCH(
@@ -69,6 +74,12 @@ export async function PATCH(
       }
     }
 
+    const now = Date.now();
+    const nextDiscordUsername =
+      data.discordUsername !== undefined
+        ? normalizeDiscordUsername(data.discordUsername)
+        : normalizeDiscordUsername(existing.discordUsername);
+
     const updated = {
       categoryId: data.categoryId ?? existing.categoryId,
       name: data.name ?? existing.name,
@@ -80,19 +91,67 @@ export async function PATCH(
           : existing.imageUrl,
       discordUsername:
         data.discordUsername !== undefined
-          ? normalizeDiscordUsername(data.discordUsername)
+          ? nextDiscordUsername
           : existing.discordUsername,
       externalUrl:
         data.externalUrl !== undefined
           ? data.externalUrl || null
           : existing.externalUrl,
       displayOrder: data.displayOrder ?? existing.displayOrder,
-      updatedAt: Date.now(),
+      updatedAt: now,
     };
 
-    await db.update(nominees).set(updated).where(eq(nominees.id, id));
+    const syncPayload = buildNomineeProfileSyncPayload(data, {
+      name: updated.name,
+      subtitle: updated.subtitle,
+      imageUrl: updated.imageUrl,
+      externalUrl: updated.externalUrl,
+      discordUsername: nextDiscordUsername,
+    });
 
-    return NextResponse.json({ nominee: { ...existing, ...updated } });
+    let syncedNomineeIds: string[] = [];
+    if (
+      data.syncSameDiscord &&
+      Object.keys(syncPayload).length > 0 &&
+      nextDiscordUsername
+    ) {
+      const candidates = await db
+        .select({
+          id: nominees.id,
+          discordUsername: nominees.discordUsername,
+        })
+        .from(nominees)
+        .where(and(ne(nominees.id, id), isNotNull(nominees.discordUsername)));
+
+      const matches = findSyncedNomineeMatches(
+        candidates,
+        id,
+        existing.discordUsername,
+        nextDiscordUsername
+      );
+      syncedNomineeIds = matches.map((item) => item.id);
+    }
+
+    if (syncedNomineeIds.length > 0) {
+      await db.batch([
+        db.update(nominees).set(updated).where(eq(nominees.id, id)),
+        db
+          .update(nominees)
+          .set({
+            ...syncPayload,
+            updatedAt: now,
+          })
+          .where(inArray(nominees.id, syncedNomineeIds)),
+      ]);
+    } else {
+      await db.update(nominees).set(updated).where(eq(nominees.id, id));
+    }
+
+    return NextResponse.json({
+      nominee: { ...existing, ...updated },
+      syncedCount: syncedNomineeIds.length,
+      syncedNomineeIds,
+    });
   } catch (err) {
     console.error("PATCH /api/admin/nominees/[id] error:", err);
     return NextResponse.json(
